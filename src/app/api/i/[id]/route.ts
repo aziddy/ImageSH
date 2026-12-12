@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getRedis, { getBuffer } from '@/lib/redis';
+import { inlineDispositionFor } from '@/lib/image-filename';
 
 export async function GET(
     request: NextRequest,
@@ -40,9 +41,6 @@ export async function GET(
         // Serve image in its stored format (no conversion needed)
         // Images are now stored in their original format for better compression
         const contentType = imageData.mimeType || 'image/png';
-        const fileExtension = contentType.split('/')[1] || 'png';
-        const displayName = imageData.displayName || imageData.originalName || 'image';
-        const filename = `${displayName}.${fileExtension}`;
 
         // Return image with appropriate headers
         return new Response(imageBuffer, {
@@ -51,7 +49,7 @@ export async function GET(
                 'Content-Length': String(imageBuffer.length),
                 'X-Robots-Tag': 'noindex',
                 'Cache-Control': 'public, max-age=3600, no-transform',
-                'Content-Disposition': `inline; filename="${filename}"`,
+                'Content-Disposition': inlineDispositionFor(imageData),
             },
         });
     } catch (error) {

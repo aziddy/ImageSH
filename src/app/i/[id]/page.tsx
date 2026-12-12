@@ -2,10 +2,10 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import getRedis from '@/lib/redis';
 import type { ImageData } from '@/lib/format';
+import { downloadNameFor } from '@/lib/image-filename';
 import ImageViewer from './ImageViewer';
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const IMAGE_EXTENSION = /\.(jpe?g|png|gif|webp)$/i;
 
 type Lookup = { status: 'found'; image: ImageData } | { status: 'missing' } | { status: 'error' };
 
@@ -24,13 +24,6 @@ const getImage = cache(async (id: string): Promise<Lookup> => {
         return { status: 'error' };
     }
 });
-
-function downloadNameFor(image: ImageData): string {
-    const subtype = image.mimeType?.split('/')[1] || 'png';
-    const extension = subtype === 'jpeg' ? 'jpg' : subtype;
-    const base = (image.displayName || image.originalName || 'image').replace(IMAGE_EXTENSION, '');
-    return `${base}.${extension}`;
-}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
     const { id } = await params;

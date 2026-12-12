@@ -34,7 +34,7 @@ function Unavailable({ kind }: { kind: 'missing' | 'error' }) {
                 <>
                     <h1 className="text-xl leading-tight font-semibold">This image couldn’t be loaded</h1>
                     <p className="max-w-[36ch] text-muted-foreground">
-                        The server had a problem finding it. Try again in a moment.
+                        Check your connection and try again in a moment.
                     </p>
                     <Button variant="outline" onClick={() => window.location.reload()}>
                         Try again
@@ -58,13 +58,17 @@ export default function ImageViewer(props: ImageViewerProps) {
             </div>
 
             {props.status !== 'found' || failed ? (
-                <Unavailable kind={props.status === 'error' ? 'error' : 'missing'} />
+                <Unavailable kind={props.status === 'missing' ? 'missing' : 'error'} />
             ) : (
                 <>
                     <figure className="m-0 flex min-h-0 flex-1 items-center justify-center p-4 sm:px-6">
                         <img
                             src={props.src}
                             alt={props.name}
+                            ref={(image) => {
+                                // A fast failure can precede hydration and the onError listener.
+                                if (image?.complete && image.naturalWidth === 0) setFailed(true);
+                            }}
                             onError={() => setFailed(true)}
                             className="size-full object-contain"
                         />

@@ -20,16 +20,24 @@ import XCTest
         let bitmap = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 16)).image { context in
             UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 32, height: 16))
         }
-        let imported = try ImportedImage.fromData(bitmap.pngData()!, name: "ios-integration.png")
+        // The screenshot share sheet uses a narrow no-break space before AM/PM.
+        let filename = "Screenshot 2026-12-11 at 2.37.05\u{202F}PM.png"
+        let provider = NSItemProvider(item: bitmap.pngData()! as NSData, typeIdentifier: "public.png")
+        provider.suggestedName = filename
+        let imported = try await ImageImporter.load(provider)
         let prepared = try imported.prepare(scale: 1)
         var uploaded: ImageRecord?
         do {
-            let image = try await client.upload(prepared, name: "iOS integration", lifetime: .twoHours) { _ in }
+            let image = try await client.upload(prepared, name: "", lifetime: .twoHours) { _ in }
             uploaded = image
-            XCTAssertEqual(image.displayName, "iOS integration")
+            XCTAssertEqual(image.displayName, filename)
             XCTAssertEqual(image.expiresAt.timeIntervalSince(image.uploadedAt), 7200, accuracy: 1)
             let images = try await client.images()
-            XCTAssertTrue(images.contains { $0.id == image.id })
+            XCTAssertEqual(images.first { $0.id == image.id }?.displayName, filename)
+            let request = URLRequest(url: client.imageURL(for: image), cachePolicy: .reloadIgnoringLocalCacheData)
+            let (original, originalResponse) = try await probe.data(for: request)
+            XCTAssertEqual((originalResponse as? HTTPURLResponse)?.statusCode, 200)
+            XCTAssertNotNil(UIImage(data: original))
             let renamed = try await client.rename(image, to: "Renamed from iOS")
             XCTAssertEqual(renamed.displayName, "Renamed from iOS")
             XCTAssertEqual(renamed.expiresAt, image.expiresAt)
@@ -44,7 +52,6 @@ import XCTest
             XCTAssertEqual(refreshed.first { $0.id == image.id }?.expiresAt, shortened.expiresAt)
             let renamedAfterChange = try await client.rename(shortened, to: "Renamed after lifetime change")
             XCTAssertEqual(renamedAfterChange.expiresAt, shortened.expiresAt)
-            let request = URLRequest(url: client.imageURL(for: image), cachePolicy: .reloadIgnoringLocalCacheData)
             let (data, response) = try await probe.data(for: request)
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
             XCTAssertEqual(response.mimeType, "image/png")

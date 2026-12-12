@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -42,27 +42,54 @@ export default function ImageGrid({ refreshKey, onShare }: ImageGridProps) {
     const [deleteTarget, setDeleteTarget] = useState<ImageData | null>(null);
     const [isWorking, setIsWorking] = useState(false);
     const [fetchedAt, setFetchedAt] = useState(0);
+    const pendingList = useRef<AbortController | null>(null);
     const tick = useNow();
     // Countdowns tick every 30 seconds; also resync right after each fetch so new uploads read correctly.
     const now = Math.max(tick ?? 0, fetchedAt);
 
-    const fetchImages = useCallback(async () => {
+    const fetchImages = useCallback(async (background = false) => {
+        if (background && pendingList.current) return;
+        pendingList.current?.abort();
+        const request = new AbortController();
+        pendingList.current = request;
         try {
-            const response = await fetch('/api/admin/images');
+            const response = await fetch('/api/admin/images', { cache: 'no-store', signal: request.signal });
             if (!response.ok) throw new Error(`Status ${response.status}`);
             const data = await response.json();
+            if (request.signal.aborted) return;
             setImages(data.images || []);
             setFetchedAt(Date.now());
             setStatus('ready');
         } catch {
-            setStatus('error');
+            if (!request.signal.aborted && !background) setStatus('error');
+        } finally {
+            if (pendingList.current === request) pendingList.current = null;
         }
     }, []);
 
     useEffect(() => {
         // Load on mount and again after each upload.
         fetchImages();
+        return () => pendingList.current?.abort();
     }, [fetchImages, refreshKey]);
+
+    // Share extensions and other devices upload outside this tab. Pause refreshes
+    // during edits so a stale list can't undo a local change.
+    useEffect(() => {
+        if (renameTarget || lifetimeTarget || deleteTarget) return;
+        const refreshVisible = () => {
+            if (!document.hidden) fetchImages(true);
+        };
+        window.addEventListener('focus', refreshVisible);
+        document.addEventListener('visibilitychange', refreshVisible);
+        const timer = window.setInterval(refreshVisible, 30_000);
+        return () => {
+            window.removeEventListener('focus', refreshVisible);
+            document.removeEventListener('visibilitychange', refreshVisible);
+            window.clearInterval(timer);
+            pendingList.current?.abort();
+        };
+    }, [fetchImages, renameTarget, lifetimeTarget, deleteTarget]);
 
     const sorted = useMemo(() => [...images].sort(SORTERS[sort]), [images, sort]);
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { setWithExpiry, setBufferWithExpiry } from '@/lib/redis';
+import { saveImage } from '@/lib/redis';
 import { nanoid } from 'nanoid';
 import sharp from 'sharp';
 import { formatFileSize } from '@/lib/format';
@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
 
         // Calculate TTL
         const ttl = (getLifetimeOption(expiration) ?? getLifetimeOption('1d')!).seconds;
+        const uploadedAt = Date.now();
 
         // Store in Redis
         // Use actual processed image size, not original uploaded size
@@ -93,14 +94,13 @@ export async function POST(request: NextRequest) {
             displayName: customName || file.name,
             mimeType: finalMimeType,
             size: processedImage.length, // Actual stored size after processing
-            uploadedAt: new Date().toISOString(),
+            uploadedAt: new Date(uploadedAt).toISOString(),
             uploadedBy: session.user.name,
-            expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
+            expiresAt: new Date(uploadedAt + ttl * 1000).toISOString(),
         };
 
         // Metadata size is the downloadable file's byte count; Redis encodes it as base64.
-        await setWithExpiry(`image:${imageId}:data`, JSON.stringify(imageData), ttl);
-        await setBufferWithExpiry(`image:${imageId}:binary`, processedImage, ttl);
+        await saveImage(imageData, processedImage);
 
         const shareUrl = `${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/i/${imageId}`;
 

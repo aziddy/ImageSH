@@ -1,4 +1,5 @@
 import { createClient } from 'redis';
+import type { ImageData } from '@/lib/format';
 
 let redisClient: ReturnType<typeof createClient> | null = null;
 const BINARY_PREFIX = 'BINARY:';
@@ -34,9 +35,6 @@ const connectRedis = async () => {
 		throw new Error('REDIS_PASSWORD environment variable is not set');
 	}
 
-	console.log('Redis URL:', process.env.REDIS_URL);
-	console.log('Redis Password:', process.env.REDIS_PASSWORD ? '****' : 'not set');
-
 	const client = getRedisClient();
 	if (!client.isOpen) {
 		await client.connect();
@@ -44,18 +42,14 @@ const connectRedis = async () => {
 	return client;
 };
 
-// Helper function to set with expiration
-export const setWithExpiry = async (key: string, value: string, ttl: number) => {
+// Publish both keys together so readers never see an upload in progress.
+export const saveImage = async (image: ImageData, buffer: Buffer) => {
 	const client = await connectRedis();
-	await client.set(key, value, { EX: ttl });
-};
-
-// Helper function to set binary data with expiration
-export const setBufferWithExpiry = async (key: string, buffer: Buffer, ttl: number) => {
-	const client = await connectRedis();
-	// Store as base64 but mark it with a special prefix to differentiate from old format
-	const base64Data = BINARY_PREFIX + buffer.toString('base64');
-	await client.set(key, base64Data, { EX: ttl });
+	const expiration = { type: 'PXAT' as const, value: Date.parse(image.expiresAt) };
+	await client.multi()
+		.set(`image:${image.id}:binary`, BINARY_PREFIX + buffer.toString('base64'), { expiration })
+		.set(`image:${image.id}:data`, JSON.stringify(image), { expiration })
+		.execTyped();
 };
 
 // Measure decoded file bytes, excluding Redis's base64/prefix overhead. Only the
@@ -73,42 +67,15 @@ export const getBufferByteLength = async (key: string): Promise<number | null> =
 	return Math.floor(encodedLength * 3 / 4) - padding;
 };
 
-// Helper function to get binary data
+// Only a missing key means the image is gone. Let storage failures reach the route.
 export const getBuffer = async (key: string): Promise<Buffer | null> => {
-	try {
-		const client = await connectRedis();
-		const result = await client.get(key);
-		if (!result) return null;
-		
-		if (typeof result === 'string') {
-			try {
-				// Check if it's new format with BINARY: prefix
-				if (result.startsWith(BINARY_PREFIX)) {
-					// New format: remove prefix and decode base64
-					const base64Data = result.substring(BINARY_PREFIX.length);
-					return Buffer.from(base64Data, 'base64');
-				} else {
-					// Old format: direct base64 string
-					return Buffer.from(result, 'base64');
-				}
-			} catch (decodeError) {
-				console.error(`Failed to decode base64 data for key ${key}:`, decodeError);
-				return null;
-			}
-		}
-		
-		// Handle Buffer type with proper validation
-		if (Buffer.isBuffer(result)) {
-			return result;
-		}
-
-		// Log unexpected type for debugging
-		console.error(`Unexpected result type for key ${key}:`, typeof result);
-		return null;
-	} catch (error) {
-		console.error(`Error getting buffer for key ${key}:`, error);
-		return null;
-	}
+	const client = await connectRedis();
+	const result = await client.get(key);
+	if (!result) return null;
+	if (Buffer.isBuffer(result)) return result;
+	// Legacy values contain the same base64 data without the prefix.
+	const base64 = result.startsWith(BINARY_PREFIX) ? result.slice(BINARY_PREFIX.length) : result;
+	return Buffer.from(base64, 'base64');
 };
 
 // Export a function that ensures connection

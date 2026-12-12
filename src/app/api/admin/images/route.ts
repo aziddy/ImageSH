@@ -21,22 +21,22 @@ export async function GET() {
         const images = [];
         for (const key of keys) {
             const data = await redis.get(key);
-            if (data) {
-                try {
-                    const parsedData = JSON.parse(data);
-                    // Validate parsed data structure
-                    if (parsedData && typeof parsedData === 'object' && parsedData.id) {
-                        // Older metadata sometimes recorded the original upload size.
-                        const size = await getBufferByteLength(`image:${parsedData.id}:binary`);
-                        if (size !== null) images.push({ ...parsedData, size });
-                    } else {
-                        console.warn(`Invalid image data structure for key ${key}:`, parsedData);
-                    }
-                } catch (parseError) {
-                    console.error(`Failed to parse image data for key ${key}:`, parseError);
-                    // Continue processing other images even if one fails
-                }
+            if (!data) continue;
+            let image;
+            try {
+                image = JSON.parse(data);
+            } catch (parseError) {
+                console.error(`Failed to parse image data for key ${key}:`, parseError);
+                continue;
             }
+            if (!image || typeof image !== 'object' || !image.id) {
+                console.warn(`Invalid image data structure for key ${key}`);
+                continue;
+            }
+            // A failed Redis read must not silently remove an upload from the list.
+            // Older metadata sometimes recorded the original upload size.
+            const size = await getBufferByteLength(`image:${image.id}:binary`);
+            if (size !== null) images.push({ ...image, size });
         }
 
         // Sort by upload date (newest first)
@@ -46,7 +46,7 @@ export async function GET() {
             return dateB - dateA;
         });
 
-        return NextResponse.json({ images });
+        return NextResponse.json({ images }, { headers: { 'Cache-Control': 'private, no-store' } });
     } catch (error) {
         console.error('List images error:', error);
         return NextResponse.json(
