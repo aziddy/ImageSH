@@ -2,7 +2,6 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import getRedis from '@/lib/redis';
 import type { ImageData } from '@/lib/format';
-import { downloadNameFor } from '@/lib/image-filename';
 import ImageViewer from './ImageViewer';
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -64,7 +63,6 @@ export default async function ImageViewPage({ params }: { params: Promise<{ id: 
             name={image.displayName}
             uploadedAt={image.uploadedAt}
             expiresAt={image.expiresAt}
-            downloadName={downloadNameFor(image)}
         />
     );
 }

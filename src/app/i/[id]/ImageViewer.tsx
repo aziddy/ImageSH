@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, ImageOff } from 'lucide-react';
+import { ImageOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import LifetimeRing from '@/components/LifetimeRing';
 import Logo from '@/components/Logo';
@@ -16,7 +16,6 @@ type ImageViewerProps =
           name: string;
           uploadedAt: string;
           expiresAt: string;
-          downloadName: string;
       };
 
 function Unavailable({ kind }: { kind: 'missing' | 'error' }) {
@@ -84,40 +83,28 @@ function ViewerBar({
     name,
     uploadedAt,
     expiresAt,
-    src,
-    downloadName,
     now,
 }: {
     name: string;
     uploadedAt: string;
     expiresAt: string;
-    src: string;
-    downloadName: string;
     now: number | null;
 }) {
     const lifetime = now === null ? null : getLifetime(uploadedAt, expiresAt, now);
 
     return (
-        <div className="flex items-center justify-between gap-4 border-t px-4 py-4 sm:px-6">
-            <div className="flex min-w-0 flex-col gap-1">
-                <p className="truncate font-medium" title={name}>
-                    {name}
-                </p>
-                <p className="flex min-h-5 items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
-                    {lifetime && (
-                        <>
-                            <LifetimeRing fraction={lifetime.fraction} level={lifetime.level} />
-                            <span>{formatGoneIn(lifetime.remaining)}</span>
-                        </>
-                    )}
-                </p>
-            </div>
-            <Button asChild className="shrink-0">
-                <a href={src} download={downloadName}>
-                    <Download />
-                    Save
-                </a>
-            </Button>
+        <div className="flex min-w-0 flex-col gap-1 border-t px-4 py-4 sm:px-6">
+            <p className="truncate font-medium" title={name}>
+                {name}
+            </p>
+            <p className="flex min-h-5 items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
+                {lifetime && (
+                    <>
+                        <LifetimeRing fraction={lifetime.fraction} level={lifetime.level} />
+                        <span>{formatGoneIn(lifetime.remaining)}</span>
+                    </>
+                )}
+            </p>
         </div>
     );
 }

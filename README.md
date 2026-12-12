@@ -129,7 +129,7 @@ Choose **Change lifetime** on the website or iPhone to edit an existing uploadâ€
 
 ### Sharing Images
 
-Share the generated URLs with anyone. Images are publicly accessible via their unique URLs until they expire. The viewer shows the image name, how long it has left, and a Save button.
+Share the generated URLs with anyone. Images are publicly accessible via their unique URLs until they expire. The viewer shows the image name and how long it has left.
 
 ## Technical Details
 
