@@ -122,8 +122,8 @@ test('image storage, library entries and downloaded bytes', async t => {
         const original = await getImage();
         assert.equal(original.status, 200);
         assert.equal(original.headers.get('content-type'), 'image/png');
-        assert.equal(original.headers.get('content-disposition'),
-            `inline; filename="Screenshot 2026-12-11 at 2.37.05 PM.png"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+        // Public links don't reveal the image's name, even in a saved file.
+        assert.equal(original.headers.get('content-disposition'), 'inline; filename="image.png"');
         const bytes = Buffer.from(await original.arrayBuffer());
         assert.equal(bytes.length, image.size);
         assert.equal((await sharp(bytes).metadata()).format, 'png');
@@ -133,9 +133,7 @@ test('image storage, library entries and downloaded bytes', async t => {
         await redis.set('image:' + image.id + ':data', JSON.stringify({ ...image, displayName }));
         const renamed = await getImage();
         assert.equal(renamed.status, 200);
-        const disposition = renamed.headers.get('content-disposition');
-        assert.match(disposition, /^inline; filename="[^"\\/\r\n]+"; filename\*=UTF-8''[A-Za-z0-9%_.~-]+$/);
-        assert.equal(decodeURIComponent(disposition.split("''")[1]), '東京 📷 "Sam\'s" (1)*___photo_test.png');
+        assert.equal(renamed.headers.get('content-disposition'), 'inline; filename="image.png"');
         assert.deepEqual(Buffer.from(await renamed.arrayBuffer()), bytes);
     });
 

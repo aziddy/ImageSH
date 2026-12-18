@@ -34,7 +34,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
         return { title: 'Image unavailable', robots };
     }
 
-    const title = lookup.image.displayName;
+    // The viewer doesn't show the image's name, so neither do the tab and link previews.
+    const title = 'Shared image';
     const imageUrl = `${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/i/${id}`;
     const description = 'Shared with ImageSH';
 
@@ -55,14 +56,5 @@ export default async function ImageViewPage({ params }: { params: Promise<{ id: 
         return <ImageViewer status={lookup.status} />;
     }
 
-    const { image } = lookup;
-    return (
-        <ImageViewer
-            status="found"
-            src={`/api/i/${id}`}
-            name={image.displayName}
-            uploadedAt={image.uploadedAt}
-            expiresAt={image.expiresAt}
-        />
-    );
+    return <ImageViewer status="found" src={`/api/i/${id}`} />;
 }

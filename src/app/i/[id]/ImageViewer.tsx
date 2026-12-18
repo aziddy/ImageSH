@@ -3,20 +3,11 @@
 import { useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import LifetimeRing from '@/components/LifetimeRing';
 import Logo from '@/components/Logo';
-import { useNow } from '@/hooks/useNow';
-import { formatGoneIn, getLifetime } from '@/lib/format';
 
 type ImageViewerProps =
     | { status: 'missing' | 'error' }
-    | {
-          status: 'found';
-          src: string;
-          name: string;
-          uploadedAt: string;
-          expiresAt: string;
-      };
+    | { status: 'found'; src: string };
 
 function Unavailable({ kind }: { kind: 'missing' | 'error' }) {
     return (
@@ -46,7 +37,6 @@ function Unavailable({ kind }: { kind: 'missing' | 'error' }) {
 
 export default function ImageViewer(props: ImageViewerProps) {
     const [failed, setFailed] = useState(false);
-    const now = useNow();
 
     return (
         // The viewer is always a dark lightbox, whatever theme the admin uses.
@@ -59,52 +49,19 @@ export default function ImageViewer(props: ImageViewerProps) {
             {props.status !== 'found' || failed ? (
                 <Unavailable kind={props.status === 'missing' ? 'missing' : 'error'} />
             ) : (
-                <>
-                    <figure className="m-0 flex min-h-0 flex-1 items-center justify-center p-4 sm:px-6">
-                        <img
-                            src={props.src}
-                            alt={props.name}
-                            ref={(image) => {
-                                // A fast failure can precede hydration and the onError listener.
-                                if (image?.complete && image.naturalWidth === 0) setFailed(true);
-                            }}
-                            onError={() => setFailed(true)}
-                            className="size-full object-contain"
-                        />
-                    </figure>
-                    <ViewerBar {...props} now={now} />
-                </>
+                <figure className="m-0 flex min-h-0 flex-1 items-center justify-center p-4 sm:px-6">
+                    <img
+                        src={props.src}
+                        alt="Shared image"
+                        ref={(image) => {
+                            // A fast failure can precede hydration and the onError listener.
+                            if (image?.complete && image.naturalWidth === 0) setFailed(true);
+                        }}
+                        onError={() => setFailed(true)}
+                        className="size-full object-contain"
+                    />
+                </figure>
             )}
-        </div>
-    );
-}
-
-function ViewerBar({
-    name,
-    uploadedAt,
-    expiresAt,
-    now,
-}: {
-    name: string;
-    uploadedAt: string;
-    expiresAt: string;
-    now: number | null;
-}) {
-    const lifetime = now === null ? null : getLifetime(uploadedAt, expiresAt, now);
-
-    return (
-        <div className="flex min-w-0 flex-col gap-1 border-t px-4 py-4 sm:px-6">
-            <p className="truncate font-medium" title={name}>
-                {name}
-            </p>
-            <p className="flex min-h-5 items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
-                {lifetime && (
-                    <>
-                        <LifetimeRing fraction={lifetime.fraction} level={lifetime.level} />
-                        <span>{formatGoneIn(lifetime.remaining)}</span>
-                    </>
-                )}
-            </p>
         </div>
     );
 }
