@@ -52,6 +52,31 @@ final class ImagePreparationTests: XCTestCase {
         XCTAssertTrue([CGImageAlphaInfo.premultipliedFirst, .premultipliedLast, .first, .last].contains(cgImage.alphaInfo))
     }
 
+    func testSixteenBitPNGIsResizedToEightBitsLikeTheServerStores() throws {
+        let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 80, height: 40, bitsPerComponent: 16, bytesPerRow: 0, space: p3,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue))
+        context.setFillColor(CGColor(colorSpace: p3, components: [1, 0, 0, 1])!)
+        context.fill(CGRect(x: 0, y: 0, width: 80, height: 40))
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let fixture = try XCTUnwrap(CGImageSourceCreateWithData(data, nil))
+        XCTAssertEqual((CGImageSourceCopyPropertiesAtIndex(fixture, 0, nil) as? [CFString: Any])?[kCGImagePropertyDepth] as? Int, 16)
+
+        let prepared = try ImportedImage.fromData(data as Data, name: "Markup.png").prepare(scale: 0.5)
+        XCTAssertEqual(prepared.mimeType, "image/png")
+        XCTAssertEqual(prepared.width, 40)
+        XCTAssertEqual(prepared.height, 20)
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(prepared.fileURL as CFURL, nil))
+        let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        XCTAssertEqual(properties[kCGImagePropertyDepth] as? Int, 8)
+        let output = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(output.bitsPerComponent, 8)
+        XCTAssertEqual(output.colorSpace?.name, CGColorSpace.displayP3)
+    }
+
     func testJPEGOrientationIsAppliedWhenResizing() throws {
         let image = try ImportedImage.fromData(fixture(type: .jpeg, orientation: 6), name: "rotated.jpg")
         let original = try image.prepare(scale: 1)

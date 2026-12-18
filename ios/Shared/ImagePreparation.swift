@@ -90,13 +90,14 @@ final class ImportedImage: Identifiable, @unchecked Sendable {
 
         // Bound decoded memory in the share extension, including 48 MP HEIC photos.
         let maxDimension = max(1, min(4096, Int((Double(max(width, height)) * max(0.01, min(1, scale))).rounded())))
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        guard let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxDimension,
             kCGImageSourceShouldCacheImmediately: true
         ] as CFDictionary) else { throw ImageImportError.unreadable }
-        let hasAlpha = [.first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly].contains(image.alphaInfo)
+        let hasAlpha = [.first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly].contains(decoded.alphaInfo)
+        let image = try Self.eightBitsPerComponent(decoded, hasAlpha: hasAlpha)
         let outputType: UTType = (mime == "image/png" || mime == "image/gif" || hasAlpha) ? .png : .jpeg
         let destinationURL = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(outputType.preferredFilenameExtension!)
         guard let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, outputType.identifier as CFString, 1, nil) else {
@@ -110,6 +111,27 @@ final class ImportedImage: Identifiable, @unchecked Sendable {
         return try PreparedImage(owner: self, fileURL: destinationURL, mimeType: outputType.preferredMIMEType!,
                                  filename: uploadFilename(type: outputType), width: image.width, height: image.height,
                                  preview: preview, converted: mime != outputType.preferredMIMEType || maxDimension < max(width, height))
+    }
+
+    /// The server stores 8 bits per channel. A 16-bit PNG sent as-is is about four times the
+    /// size of the file the server keeps, so the upload size shown would be far too high.
+    private static func eightBitsPerComponent(_ image: CGImage, hasAlpha: Bool) throws -> CGImage {
+        guard image.bitsPerComponent > 8 else { return image }
+        let alpha = hasAlpha ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast
+        func context(_ space: CGColorSpace) -> CGContext? {
+            CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                      bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue)
+        }
+        // Keep the image's own profile (such as Display P3) unless 8 bits can't hold it.
+        let own = image.colorSpace.flatMap { space in
+            space.model == .rgb && !CGColorSpaceUsesExtendedRange(space) && !CGColorSpaceUsesITUR_2100TF(space) ? space : nil
+        }
+        guard let canvas = own.flatMap(context) ?? CGColorSpace(name: CGColorSpace.displayP3).flatMap(context) else {
+            throw ImageImportError.encoding
+        }
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let result = canvas.makeImage() else { throw ImageImportError.encoding }
+        return result
     }
 
     private func uploadFilename(type: UTType) -> String {
